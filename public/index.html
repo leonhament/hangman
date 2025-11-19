@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Online Multiplayer Hangman</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            padding: 30px;
+            max-width: 800px;
+            width: 100%;
+        }
+
+        h1 {
+            text-align: center;
+            color: #4a5568;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+        }
+
+        .screen {
+            display: none;
+        }
+
+        .screen.active {
+            display: block;
+        }
+
+        .menu-buttons {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-top: 30px;
+        }
+
+        .button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        .button:hover {
+            background: #5a67d8;
+        }
+
+        .button:disabled {
+            background: #cbd5e0;
+            cursor: not-allowed;
+        }
+
+        .button-secondary {
+            background: #48bb78;
+        }
+
+        .button-secondary:hover {
+            background: #38a169;
+        }
+
+        .center-button {
+            display: block;
+            margin: 20px auto;
+        }
+
+        input[type="text"] {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 16px;
+            margin-bottom: 10px;
+        }
+
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .game-code-display {
+            text-align: center;
+            margin: 30px 0;
+            padding: 20px;
+            background: #f7fafc;
+            border-radius: 10px;
+        }
+
+        .game-code {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #667eea;
+            letter-spacing: 5px;
+            margin: 10px 0;
+        }
+
+        .status-message {
+            text-align: center;
+            margin: 20px 0;
+            font-size: 1.2em;
+            color: #4a5568;
+        }
+
+        .player-setup {
+            margin-bottom: 25px;
+            padding: 20px;
+            background: #f7fafc;
+            border-radius: 10px;
+        }
+
+        .player-info-display {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 20px;
+        }
+
+        .player-card {
+            padding: 15px;
+            background: #f7fafc;
+            border-radius: 10px;
+            text-align: center;
+            min-width: 150px;
+        }
+
+        .player-card.active {
+            background: #667eea;
+            color: white;
+        }
+
+        .player-card.waiting {
+            opacity: 0.5;
+        }
+
+        .player-name {
+            font-size: 1.2em;
+            font-weight: 600;
+            margin-bottom: 5px;
+        }
+
+        .turns-count {
+            font-size: 0.9em;
+        }
+
+        .hangman-container {
+            display: flex;
+            justify-content: center;
+            margin: 30px 0;
+        }
+
+        .hangman-drawing {
+            width: 200px;
+            height: 250px;
+            position: relative;
+        }
+
+        .hangman-part {
+            position: absolute;
+            background: #2d3748;
+            display: none;
+        }
+
+        .hangman-part.show {
+            display: block;
+        }
+
+        /* Gallows */
+        .base {
+            width: 100px;
+            height: 4px;
+            bottom: 0;
+            left: 50px;
+        }
+
+        .pole {
+            width: 4px;
+            height: 200px;
+            bottom: 0;
+            left: 80px;
+        }
+
+        .top {
+            width: 80px;
+            height: 4px;
+            top: 50px;
+            left: 80px;
+        }
+
+        .noose {
+            width: 4px;
+            height: 30px;
+            top: 50px;
+            left: 140px;
+        }
+
+        /* Body parts */
+        .head {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #2d3748;
+            border-radius: 50%;
+            background: none;
+            top: 80px;
+            left: 122px;
+        }
+
+        .body {
+            width: 4px;
+            height: 60px;
+            top: 120px;
+            left: 140px;
+        }
+
+        .left-arm {
+            width: 30px;
+            height: 4px;
+            top: 130px;
+            left: 110px;
+        }
+
+        .right-arm {
+            width: 30px;
+            height: 4px;
+            top: 130px;
+            left: 144px;
+        }
+
+        .left-leg {
+            width: 4px;
+            height: 40px;
+            top: 180px;
+            left: 130px;
+            transform: rotate(-20deg);
+            transform-origin: top;
+        }
+
+        .right-leg {
+            width: 4px;
+            height: 40px;
+            top: 180px;
+            left: 150px;
+            transform: rotate(20deg);
+            transform-origin: top;
+        }
+
+        .word-display {
+            text-align: center;
+            margin: 30px 0;
+        }
+
+        .letter-space {
+            display: inline-block;
+            font-size: 2em;
+            font-weight: 600;
+            margin: 0 5px;
+            padding: 5px 10px;
+            border-bottom: 3px solid #2d3748;
+            min-width: 30px;
+            color: #2d3748;
+        }
+
+        .keyboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(45px, 1fr));
+            gap: 10px;
+            max-width: 550px;
+            margin: 0 auto;
+        }
+
+        .key {
+            padding: 12px;
+            background: #e2e8f0;
+            border: none;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .key:hover:not(:disabled) {
+            background: #cbd5e0;
+            transform: translateY(-2px);
+        }
+
+        .key:disabled {
+            background: #a0aec0;
+            color: #718096;
+            cursor: not-allowed;
+        }
+
+        .key.correct {
+            background: #48bb78;
+            color: white;
+        }
+
+        .key.wrong {
+            background: #f56565;
+            color: white;
+        }
+
+        .winner-screen {
+            text-align: center;
+        }
+
+        .trophy {
+            font-size: 4em;
+            margin: 20px 0;
+        }
+
+        .winner-name {
+            font-size: 2em;
+            color: #667eea;
+            margin: 20px 0;
+        }
+
+        .final-scores {
+            display: flex;
+            justify-content: center;
+            gap: 40px;
+            margin: 30px 0;
+        }
+
+        .final-score {
+            padding: 20px;
+            background: #f7fafc;
+            border-radius: 10px;
+            min-width: 150px;
+        }
+
+        .final-score h4 {
+            color: #4a5568;
+            margin-bottom: 10px;
+        }
+
+        .score-number {
+            font-size: 2em;
+            font-weight: bold;
+            color: #2d3748;
+        }
+
+        .error-message {
+            color: #f56565;
+            text-align: center;
+            margin: 10px 0;
+        }
+
+        .connection-status {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+        }
+
+        .connection-status.connected {
+            background: #48bb78;
+            color: white;
+        }
+
+        .connection-status.disconnected {
+            background: #f56565;
+            color: white;
+        }
+
+        .waiting-spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="connection-status" id="connection-status"></div>
+    
+    <div class="game-container">
+        <h1>🌐 Online Hangman 🎯</h1>
+
+        <!-- Main Menu -->
+        <div id="menu-screen" class="screen active">
+            <div class="status-message">Play Hangman with friends online!</div>
+            
+            <div class="player-setup">
+                <label for="player-name">Enter your name:</label>
+                <input type="text" id="player-name" placeholder="Your Name" maxlength="20">
+            </div>
+
+            <div class="menu-buttons">
+                <button class="button" onclick="createGame()">Create Game</button>
+                <button class="button button-secondary" onclick="showJoinScreen()">Join Game</button>
+            </div>
+        </div>
+
+        <!-- Join Game Screen -->
+        <div id="join-screen" class="screen">
+            <div class="player-setup">
+                <label for="game-code-input">Enter Game Code:</label>
+                <input type="text" id="game-code-input" placeholder="XXXXXX" maxlength="6" style="text-transform: uppercase;">
+                <div class="error-message" id="join-error"></div>
+            </div>
+
+            <div class="menu-buttons">
+                <button class="button" onclick="joinGame()">Join Game</button>
+                <button class="button button-secondary" onclick="backToMenu()">Back</button>
+            </div>
+        </div>
+
+        <!-- Waiting Room -->
+        <div id="waiting-screen" class="screen">
+            <div class="game-code-display">
+                <div>Share this code with your friend:</div>
+                <div class="game-code" id="game-code-display"></div>
+            </div>
+
+            <div class="status-message" id="waiting-message">
+                Waiting for another player to join...
+            </div>
+            <div class="waiting-spinner"></div>
+
+            <div class="player-info-display">
+                <div class="player-card" id="waiting-player1">
+                    <div class="player-name" id="waiting-player1-name">Player 1</div>
+                    <div class="turns-count">Ready</div>
+                </div>
+                <div class="player-card waiting" id="waiting-player2">
+                    <div class="player-name">Waiting...</div>
+                    <div class="turns-count">-</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Word Setup Screen -->
+        <div id="word-setup-screen" class="screen">
+            <div class="player-setup">
+                <h3>Set Your Word</h3>
+                <label>Enter a word for your opponent to guess:</label>
+                <input type="text" id="word-input" placeholder="Enter your secret word">
+                <button class="button center-button" onclick="submitWord()">Submit Word</button>
+            </div>
+            
+            <div class="status-message" id="word-status">
+                Waiting for both players to set their words...
+            </div>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="game-screen" class="screen">
+            <div class="player-info-display">
+                <div class="player-card" id="player1-info">
+                    <div class="player-name" id="player1-display">Player 1</div>
+                    <div class="turns-count">Turns: <span id="player1-turns">0</span></div>
+                </div>
+                <div class="player-card" id="player2-info">
+                    <div class="player-name" id="player2-display">Player 2</div>
+                    <div class="turns-count">Turns: <span id="player2-turns">0</span></div>
+                </div>
+            </div>
+
+            <div class="status-message" id="turn-indicator">
+                <span id="current-player-name">Player 1</span>'s Turn
+            </div>
+
+            <div class="hangman-container">
+                <div class="hangman-drawing">
+                    <div class="hangman-part base show"></div>
+                    <div class="hangman-part pole show"></div>
+                    <div class="hangman-part top show"></div>
+                    <div class="hangman-part noose show"></div>
+                    <div class="hangman-part head" data-part="1"></div>
+                    <div class="hangman-part body" data-part="2"></div>
+                    <div class="hangman-part left-arm" data-part="3"></div>
+                    <div class="hangman-part right-arm" data-part="4"></div>
+                    <div class="hangman-part left-leg" data-part="5"></div>
+                    <div class="hangman-part right-leg" data-part="6"></div>
+                </div>
+            </div>
+
+            <div class="word-display" id="word-display"></div>
+
+            <div class="keyboard" id="keyboard"></div>
+
+            <button class="button center-button" id="next-player-btn" style="display: none;" onclick="switchTurn()">Next Player's Turn</button>
+        </div>
+
+        <!-- Winner Screen -->
+        <div id="winner-screen" class="screen">
+            <div class="trophy">🏆</div>
+            <h2>Game Over!</h2>
+            <div class="winner-name" id="winner-name"></div>
+            
+            <div class="final-scores">
+                <div class="final-score">
+                    <h4 id="final-player1-name">Player 1</h4>
+                    <div class="score-number" id="final-player1-score">0</div>
+                    <div>turns</div>
+                    <div id="final-player1-word" style="margin-top: 10px; color: #718096;"></div>
+                </div>
+                <div class="final-score">
+                    <h4 id="final-player2-name">Player 2</h4>
+                    <div class="score-number" id="final-player2-score">0</div>
+                    <div>turns</div>
+                    <div id="final-player2-word" style="margin-top: 10px; color: #718096;"></div>
+                </div>
+            </div>
+
+            <button class="button center-button" onclick="backToMenu()">New Game</button>
+        </div>
+    </div>
+
+    <script>
+        // Socket.io connection
+        const socket = io();
+        
+        // Game state
+        let gameState = {
+            playerNumber: null,
+            gameCode: null,
+            wordToGuess: '',
+            myGuessedLetters: [],
+            opponentGuessedLetters: [],
+            currentPlayer: 1,
+            myTurns: 0,
+            opponentTurns: 0
+        };
+
+        // Socket event handlers
+        socket.on('connect', () => {
+            updateConnectionStatus(true);
+        });
+
+        socket.on('disconnect', () => {
+            updateConnectionStatus(false);
+            showError('Connection lost! Please refresh the page.');
+        });
+
+        socket.on('game-created', (data) => {
+            gameState.gameCode = data.code;
+            gameState.playerNumber = data.playerNumber;
+            showWaitingRoom();
+        });
+
+        socket.on('join-error', (error) => {
+            document.getElementById('join-error').textContent = error;
+        });
+
+        socket.on('game-joined', (data) => {
+            gameState.gameCode = data.code;
+            gameState.playerNumber = data.playerNumber;
+            showWordSetup();
+        });
+
+        socket.on('player-joined', (data) => {
+            document.getElementById('waiting-player1-name').textContent = data.player1;
+            document.getElementById('waiting-player2').classList.remove('waiting');
+            document.querySelector('#waiting-player2 .player-name').textContent = data.player2;
+            document.getElementById('waiting-message').textContent = 'Both players connected!';
+            document.querySelector('.waiting-spinner').style.display = 'none';
+            
+            setTimeout(() => {
+                showWordSetup();
+            }, 1500);
+        });
+
+        socket.on('game-start', (data) => {
+            gameState.wordToGuess = data.wordToGuess;
+            gameState.currentPlayer = data.currentPlayer;
+            startGame();
+        });
+
+        socket.on('game-update', (data) => {
+            updateGameState(data);
+        });
+
+        socket.on('turn-switched', (data) => {
+            gameState.currentPlayer = data.currentPlayer;
+            resetForNewTurn();
+        });
+
+        socket.on('game-over', (data) => {
+            showGameOver(data);
+        });
+
+        socket.on('player-disconnected', () => {
+            showError('Other player disconnected. Returning to menu...');
+            setTimeout(() => {
+                backToMenu();
+            }, 3000);
+        });
+
+        // UI Functions
+        function updateConnectionStatus(connected) {
+            const status = document.getElementById('connection-status');
+            if (connected) {
+                status.textContent = 'Connected';
+                status.className = 'connection-status connected';
+            } else {
+                status.textContent = 'Disconnected';
+                status.className = 'connection-status disconnected';
+            }
+        }
+
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(screen => {
+                screen.classList.remove('active');
+            });
+            document.getElementById(screenId).classList.add('active');
+        }
+
+        function createGame() {
+            const playerName = document.getElementById('player-name').value.trim() || 'Player 1';
+            socket.emit('create-game', playerName);
+        }
+
+        function showJoinScreen() {
+            showScreen('join-screen');
+        }
+
+        function joinGame() {
+            const code = document.getElementById('game-code-input').value.toUpperCase();
+            const playerName = document.getElementById('player-name').value.trim() || 'Player 2';
+            
+            if (code.length !== 6) {
+                document.getElementById('join-error').textContent = 'Please enter a 6-character code';
+                return;
+            }
+            
+            socket.emit('join-game', { code, playerName });
+        }
+
+        function showWaitingRoom() {
+            showScreen('waiting-screen');
+            document.getElementById('game-code-display').textContent = gameState.gameCode;
+            const playerName = document.getElementById('player-name').value.trim() || 'Player 1';
+            document.getElementById('waiting-player1-name').textContent = playerName;
+        }
+
+        function showWordSetup() {
+            showScreen('word-setup-screen');
+        }
+
+        function submitWord() {
+            const word = document.getElementById('word-input').value.trim();
+            
+            if (!word) {
+                alert('Please enter a word!');
+                return;
+            }
+            
+            if (!/^[A-Za-z]+$/.test(word)) {
+                alert('Word must contain only letters!');
+                return;
+            }
+            
+            socket.emit('set-word', word);
+            document.getElementById('word-input').disabled = true;
+            document.querySelector('#word-setup-screen .button').disabled = true;
+            document.getElementById('word-status').textContent = 'Word submitted! Waiting for opponent...';
+        }
+
+        function startGame() {
+            showScreen('game-screen');
+            
+            // Initialize player displays
+            const player1Name = document.getElementById('player-name').value.trim() || 
+                               `Player ${gameState.playerNumber}`;
+            document.getElementById('player1-display').textContent = 
+                gameState.playerNumber === 1 ? player1Name : 'Opponent';
+            document.getElementById('player2-display').textContent = 
+                gameState.playerNumber === 2 ? player1Name : 'Opponent';
+            
+            // Create keyboard
+            createKeyboard();
+            
+            // Initialize word display
+            updateWordDisplay();
+            
+            // Update turn indicator
+            updateTurnIndicator();
+        }
+
+        function createKeyboard() {
+            const keyboard = document.getElementById('keyboard');
+            keyboard.innerHTML = '';
+            
+            for (let i = 65; i <= 90; i++) {
+                const letter = String.fromCharCode(i);
+                const key = document.createElement('button');
+                key.className = 'key';
+                key.textContent = letter;
+                key.onclick = () => guessLetter(letter);
+                key.id = `key-${letter}`;
+                keyboard.appendChild(key);
+            }
+        }
+
+        function guessLetter(letter) {
+            if (gameState.currentPlayer !== gameState.playerNumber) {
+                return; // Not your turn
+            }
+            
+            socket.emit('guess-letter', letter);
+        }
+
+        function updateGameState(data) {
+            // Update turn counts
+            document.getElementById('player1-turns').textContent = data.player1.turns;
+            document.getElementById('player2-turns').textContent = data.player2.turns;
+            
+            // Update current player data
+            const myData = gameState.playerNumber === 1 ? data.player1 : data.player2;
+            const opponentData = gameState.playerNumber === 1 ? data.player2 : data.player1;
+            
+            gameState.myGuessedLetters = myData.guessedLetters;
+            gameState.opponentGuessedLetters = opponentData.guessedLetters;
+            gameState.myTurns = myData.turns;
+            gameState.opponentTurns = opponentData.turns;
+            
+            // Update display based on whose turn it is
+            if (gameState.currentPlayer === gameState.playerNumber) {
+                updateMyDisplay(myData);
+                
+                if (myData.completed) {
+                    // Show completed word and prepare for switch
+                    showCompletedWord();
+                    if (!opponentData.completed) {
+                        document.getElementById('next-player-btn').style.display = 'block';
+                    }
+                }
+            } else {
+                updateOpponentDisplay(opponentData);
+            }
+            
+            updateTurnIndicator();
+        }
+
+        function updateMyDisplay(data) {
+            // Update keyboard
+            data.guessedLetters.forEach(letter => {
+                const key = document.getElementById(`key-${letter}`);
+                if (key) {
+                    key.disabled = true;
+                    if (gameState.wordToGuess.includes(letter)) {
+                        key.classList.add('correct');
+                    } else {
+                        key.classList.add('wrong');
+                    }
+                }
+            });
+            
+            // Update hangman
+            updateHangman(data.wrongGuesses);
+            
+            // Update word
+            updateWordDisplay();
+        }
+
+        function updateOpponentDisplay(data) {
+            // Disable all keys during opponent's turn
+            document.querySelectorAll('.key').forEach(key => {
+                key.disabled = true;
+            });
+            
+            // Show opponent's hangman progress
+            updateHangman(data.wrongGuesses);
+            
+            // Show opponent's word progress (they're guessing a different word)
+            // For display purposes, show blanks
+            const wordDisplay = document.getElementById('word-display');
+            wordDisplay.innerHTML = 'Opponent is guessing...';
+        }
+
+        function updateWordDisplay() {
+            const wordDisplay = document.getElementById('word-display');
+            wordDisplay.innerHTML = '';
+            
+            const guessedLetters = gameState.currentPlayer === gameState.playerNumber ? 
+                                   gameState.myGuessedLetters : gameState.opponentGuessedLetters;
+            
+            for (let letter of gameState.wordToGuess) {
+                const span = document.createElement('span');
+                span.className = 'letter-space';
+                span.textContent = guessedLetters.includes(letter) ? letter : '';
+                wordDisplay.appendChild(span);
+            }
+        }
+
+        function updateHangman(wrongGuesses) {
+            // Hide all parts first
+            document.querySelectorAll('[data-part]').forEach(part => {
+                part.classList.remove('show');
+            });
+            
+            // Show parts based on wrong guesses
+            for (let i = 1; i <= wrongGuesses; i++) {
+                const part = document.querySelector(`[data-part="${i}"]`);
+                if (part) {
+                    part.classList.add('show');
+                }
+            }
+        }
+
+        function updateTurnIndicator() {
+            const indicator = document.getElementById('turn-indicator');
+            const currentName = gameState.currentPlayer === gameState.playerNumber ? 'Your' : "Opponent's";
+            indicator.innerHTML = `<strong>${currentName}</strong> Turn`;
+            
+            // Update active player highlight
+            document.getElementById('player1-info').classList.toggle('active', 
+                gameState.currentPlayer === 1);
+            document.getElementById('player2-info').classList.toggle('active', 
+                gameState.currentPlayer === 2);
+        }
+
+        function showCompletedWord() {
+            const wordDisplay = document.getElementById('word-display');
+            wordDisplay.innerHTML = '';
+            
+            for (let letter of gameState.wordToGuess) {
+                const span = document.createElement('span');
+                span.className = 'letter-space';
+                span.textContent = letter;
+                wordDisplay.appendChild(span);
+            }
+        }
+
+        function switchTurn() {
+            socket.emit('switch-turn');
+            document.getElementById('next-player-btn').style.display = 'none';
+        }
+
+        function resetForNewTurn() {
+            // Reset hangman
+            document.querySelectorAll('[data-part]').forEach(part => {
+                part.classList.remove('show');
+            });
+            
+            // Reset keyboard
+            createKeyboard();
+            
+            // Update displays
+            updateWordDisplay();
+            updateTurnIndicator();
+        }
+
+        function showGameOver(data) {
+            showScreen('winner-screen');
+            
+            // Determine winner message
+            let winnerMessage;
+            if (data.winner === 0) {
+                winnerMessage = "It's a Tie!";
+            } else if ((data.winner === 1 && gameState.playerNumber === 1) || 
+                      (data.winner === 2 && gameState.playerNumber === 2)) {
+                winnerMessage = "You Win! 🎉";
+            } else {
+                winnerMessage = "You Lose 😢";
+            }
+            
+            document.getElementById('winner-name').textContent = winnerMessage;
+            
+            // Update scores
+            document.getElementById('final-player1-name').textContent = 
+                gameState.playerNumber === 1 ? 'You' : 'Opponent';
+            document.getElementById('final-player1-score').textContent = data.player1Stats.turns;
+            document.getElementById('final-player1-word').textContent = 
+                `Word: ${data.player1Stats.word}`;
+            
+            document.getElementById('final-player2-name').textContent = 
+                gameState.playerNumber === 2 ? 'You' : 'Opponent';
+            document.getElementById('final-player2-score').textContent = data.player2Stats.turns;
+            document.getElementById('final-player2-word').textContent = 
+                `Word: ${data.player2Stats.word}`;
+        }
+
+        function backToMenu() {
+            location.reload(); // Simple way to reset everything
+        }
+
+        function showError(message) {
+            alert(message);
+        }
+
+        // Auto-uppercase game code input
+        document.getElementById('game-code-input').addEventListener('input', function(e) {
+            e.target.value = e.target.value.toUpperCase();
+        });
+    </script>
+</body>
+</html>
